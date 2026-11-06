@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Secrets and local config
+.env
+.env.*
+*.key
+
+# Data and generated artifacts (corpus PDFs, page images, indexes, model caches)
+data/
+outputs/
+*.pdf
+*.pkl
+*.pickle
+*.npy
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
