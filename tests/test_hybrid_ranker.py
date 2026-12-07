@@ -74,3 +74,27 @@ def test_empty_inputs_raise():
 def test_invalid_k_raises():
     with pytest.raises(ValueError):
         HybridRanker(rrf_k=0)
+
+
+def test_negative_or_zero_top_k_is_rejected():
+    ranker = HybridRanker()
+    results = [make_page("a", 1), make_page("b", 2)]
+    for bad in (0, -1):
+        with pytest.raises(ValueError):
+            ranker.fuse(results, [], top_k=bad)
+        with pytest.raises(ValueError):
+            ranker.fuse_multi([(results, 1.0)], top_k=bad)
+
+
+def test_duplicate_ids_in_one_list_use_best_rank_only():
+    ranker = HybridRanker(rrf_k=60)
+    dup = [make_page("a", 1), make_page("a", 2), make_page("b", 3)]
+    fused = {p.page_id: p for p in ranker.fuse(dup, [], top_k=5)}
+    assert fused["a"].score == pytest.approx(1 / 61)
+    assert fused["b"].score == pytest.approx(1 / 63)
+
+
+def test_fuse_multi_rejects_all_empty_lists_like_fuse():
+    ranker = HybridRanker()
+    with pytest.raises(ValueError):
+        ranker.fuse_multi([([], 1.0), ([], 0.5)])

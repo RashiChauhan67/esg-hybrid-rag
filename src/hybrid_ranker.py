@@ -94,68 +94,15 @@ class HybridRanker:
             the RRF score.
 
         Raises:
-            ValueError: If both result lists are empty.
+            ValueError: If both result lists are empty or ``top_k`` is not positive.
         """
         if not dense_results and not bm25_results:
             raise ValueError("Both retriever result lists are empty.")
 
-        rrf_scores: Dict[str, float] = defaultdict(float)
-        page_registry: Dict[str, RetrievedPage] = {}
-
-        # Accumulate RRF scores from Dense results
-        for result in dense_results:
-            pid = result.page_id
-            rrf_score = self.dense_weight / (self.rrf_k + result.rank)
-            rrf_scores[pid] += rrf_score
-            if pid not in page_registry:
-                page_registry[pid] = result
-
-        # Accumulate RRF scores from BM25 results
-        for result in bm25_results:
-            pid = result.page_id
-            rrf_score = self.bm25_weight / (self.rrf_k + result.rank)
-            rrf_scores[pid] += rrf_score
-            if pid not in page_registry:
-                page_registry[pid] = result
-
-        # Sort by RRF score descending
-        sorted_pids = sorted(rrf_scores, key=lambda p: rrf_scores[p], reverse=True)
-        top_pids = sorted_pids[:top_k]
-
-        fused_results: List[RetrievedPage] = []
-        for rank, pid in enumerate(top_pids, start=1):
-            page = page_registry[pid]
-            fused = RetrievedPage(
-                page_id=page.page_id,
-                company=page.company,
-                year=page.year,
-                page_number=page.page_number,
-                pdf_path=page.pdf_path,
-                image=page.image,
-                ocr_text=page.ocr_text,
-                score=rrf_scores[pid],
-                rank=rank,
-                retriever="hybrid",
-                image_path=page.image_path,
-            )
-            fused_results.append(fused)
-
-        logger.info(
-            "RRF fusion: %d Dense + %d BM25 → %d unique → top %d returned",
-            len(dense_results),
-            len(bm25_results),
-            len(rrf_scores),
-            len(fused_results),
+        return self.fuse_multi(
+            [(dense_results, self.dense_weight), (bm25_results, self.bm25_weight)],
+            top_k=top_k,
         )
-
-        if fused_results:
-            logger.debug(
-                "Top hybrid result: %s (RRF score=%.6f)",
-                fused_results[0].page_id,
-                fused_results[0].score,
-            )
-
-        return fused_results
 
     def fuse_multi(
         self,
@@ -172,21 +119,25 @@ class HybridRanker:
             Fused ranked list of RetrievedPage objects.
 
         Raises:
-            ValueError: If results_list is empty.
+            ValueError: If every result list is empty, or ``top_k`` is not positive.
         """
-        if not results_list:
-            raise ValueError("results_list must not be empty.")
+        if top_k <= 0:
+            raise ValueError(f"top_k must be positive, got {top_k}")
+        if not results_list or not any(results for results, _ in results_list):
+            raise ValueError("results_list must contain at least one non-empty result list.")
 
         rrf_scores: Dict[str, float] = defaultdict(float)
         page_registry: Dict[str, RetrievedPage] = {}
 
         for results, weight in results_list:
+            # RRF uses one rank per document per retriever: keep the best rank only.
+            best: Dict[str, RetrievedPage] = {}
             for result in results:
-                pid = result.page_id
-                rrf_score = weight / (self.rrf_k + result.rank)
-                rrf_scores[pid] += rrf_score
-                if pid not in page_registry:
-                    page_registry[pid] = result
+                if result.page_id not in best or result.rank < best[result.page_id].rank:
+                    best[result.page_id] = result
+            for pid, result in best.items():
+                rrf_scores[pid] += weight / (self.rrf_k + result.rank)
+                page_registry.setdefault(pid, result)
 
         sorted_pids = sorted(rrf_scores, key=lambda p: rrf_scores[p], reverse=True)
         top_pids = sorted_pids[:top_k]

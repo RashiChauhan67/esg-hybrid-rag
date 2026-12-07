@@ -63,3 +63,18 @@ def test_map_is_mean_of_average_precisions():
 def test_map_length_mismatch_raises():
     with pytest.raises(ValueError):
         mean_average_precision([["a"]], [])
+
+
+def test_duplicate_retrieved_ids_do_not_inflate_scores():
+    # A repeated relevant page must only be credited once, keeping scores within [0, 1].
+    retrieved = ["p1", "p1", "p1"]
+    assert average_precision(retrieved, ["p1"]) == pytest.approx(1.0)
+    assert ndcg_at_k(retrieved, ["p1"], k=3) == pytest.approx(1.0)
+    assert recall_at_k(retrieved, ["p1"], k=3) == 1.0
+
+
+def test_duplicates_are_ignored_like_a_clean_ranking():
+    clean = ["p1", "p2", "p3"]
+    dup = ["p1", "p1", "p2", "p3"]
+    assert average_precision(dup, ["p1", "p3"]) == pytest.approx(average_precision(clean, ["p1", "p3"]))
+    assert ndcg_at_k(dup, ["p1", "p3"], k=4) == pytest.approx(ndcg_at_k(clean, ["p1", "p3"], k=4))
