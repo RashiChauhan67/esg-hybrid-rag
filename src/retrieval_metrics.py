@@ -51,6 +51,15 @@ class RetrievalEvalResult:
 # ======================================================================
 
 
+def _dedupe(retrieved: List[str]) -> List[str]:
+    """Drop repeated page_ids, keeping the first (best-ranked) occurrence.
+
+    A page can only be relevant once, so repeats must not earn extra credit
+    (otherwise AP and NDCG can exceed 1.0).
+    """
+    return list(dict.fromkeys(retrieved))
+
+
 def recall_at_k(
     retrieved: List[str],
     relevant: List[str],
@@ -85,7 +94,7 @@ def recall_at_k(
         return 0.0
 
     relevant_set = set(relevant)
-    top_k = set(retrieved[:k])
+    top_k = set(_dedupe(retrieved)[:k])
     hits = len(top_k & relevant_set)
     score = hits / len(relevant_set)
     return score
@@ -127,7 +136,7 @@ def ndcg_at_k(
 
     # Compute DCG@K
     dcg = 0.0
-    for i, page_id in enumerate(retrieved[:k], start=1):
+    for i, page_id in enumerate(_dedupe(retrieved)[:k], start=1):
         if page_id in relevant_set:
             dcg += 1.0 / math.log2(i + 1)
 
@@ -166,7 +175,7 @@ def average_precision(
     hits = 0
     precision_sum = 0.0
 
-    for i, page_id in enumerate(retrieved, start=1):
+    for i, page_id in enumerate(_dedupe(retrieved), start=1):
         if page_id in relevant_set:
             hits += 1
             precision_sum += hits / i
